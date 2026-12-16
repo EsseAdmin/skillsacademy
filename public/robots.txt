@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /super-admin
+Disallow: /a/*/admin
+Disallow: /a/*/instructor
+Disallow: /a/*/learner
+Sitemap: https://skillacademies.ai/sitemap.xml
