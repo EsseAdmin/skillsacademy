@@ -34,7 +34,9 @@ export function getStripeClient(): Stripe | null {
     const u = new URL(base);
     return new Stripe(key, { host: u.hostname, port: u.port || (u.protocol === "https:" ? "443" : "80"), protocol: u.protocol.replace(":", "") as "http" | "https" });
   }
-  return new Stripe(key);
+  // Use the fetch-based HTTP client: the SDK's default Node http client hangs on Cloudflare Workers
+  // (the request never resolves and the runtime cancels it). fetch works on every host we run on.
+  return new Stripe(key, { httpClient: Stripe.createFetchHttpClient() });
 }
 
 // Stripe refuses to charge less than 30p in GBP (zero is fine, e.g. a free
