@@ -3,6 +3,7 @@ import { jwtVerify } from "jose";
 import { isPlatformHost } from "@/lib/platformDomains";
 import { INTERNAL_BASE, normaliseSecretPath } from "@/lib/superAdminPath";
 import { buildCsp, cspMode, makeNonce } from "@/lib/csp";
+import { selfFetch } from "@/lib/cloudflare";
 
 const SESSION_COOKIE = "sa_session";
 import { authSecret } from "@/lib/secret";
@@ -36,7 +37,7 @@ async function resolveCustomDomain(req: NextRequest, host: string): Promise<stri
   try {
     const url = new URL("/api/resolve-domain", req.nextUrl.origin);
     url.searchParams.set("host", host);
-    const res = await fetch(url);
+    const res = await selfFetch(url);
     const slug = res.ok ? ((await res.json()) as { slug: string | null }).slug : null;
     domainCache.set(host, { slug, expires: Date.now() + DOMAIN_CACHE_TTL_MS });
     return slug;
@@ -48,7 +49,19 @@ async function resolveCustomDomain(req: NextRequest, host: string): Promise<stri
   }
 }
 
+// Paths vulnerability scanners probe for secrets (.env, .git, wp-login ...). On Netlify these were answered by
+// redirect rules in netlify.toml; here they get a plain 404 before any page code or database work runs.
+const BLOCKED_PROBE = new RegExp(
+  "^/(?:\\.env.*|\\.git(?:/.*)?|\\.aws/.*|\\.ssh/.*|\\.svn/.*|\\.vscode/.*|\\.DS_Store|\\.htaccess|" +
+    "wp-admin/.*|wp-content/.*|wp-includes/.*|wp-json/.*|wp-login\\.php|wp-config\\.php|xmlrpc\\.php|phpinfo\\.php|" +
+    "phpmyadmin/.*|cgi-bin/.*|vendor/.*|administrator/.*|config\\.json|server-status|backup\\.sql|backup\\.zip)$"
+);
+
 export async function proxy(req: NextRequest) {
+  if (BLOCKED_PROBE.test(req.nextUrl.pathname)) {
+    return new NextResponse("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
+
   // A fresh nonce per page request: handed to Next.js through the request headers (it stamps its scripts with it) and sent to the
   // browser in the response's Content-Security-Policy. Redirects don't render a page, so they carry no policy.
   const mode = cspMode();

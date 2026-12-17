@@ -27,3 +27,8 @@ uploads
 # Logs
 npm-debug.log*
 __pycache__/
+
+# Cloudflare (OpenNext build output, Wrangler state, local secrets)
+.open-next
+.wrangler
+.dev.vars

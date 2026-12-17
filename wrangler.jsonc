@@ -1,0 +1,35 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "skillsacademy",
+  // The Next.js app (built by OpenNext) plus the scheduled jobs: see cloudflare/worker.ts.
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    // Lets the app and the scheduled jobs call the app's own routes without leaving Cloudflare.
+    { "binding": "WORKER_SELF_REFERENCE", "service": "skillsacademy" }
+  ],
+  "r2_buckets": [
+    // Uploaded files (module documents, certificates, SCORM packages, images). Replaces Netlify Blobs.
+    { "binding": "UPLOADS", "bucket_name": "skillsacademy-uploads" }
+  ],
+  "hyperdrive": [
+    // Connection pooler in front of the Postgres database. Create it with
+    //   npx wrangler hyperdrive create skillsacademy-db --connection-string="postgres://..."
+    // and paste the id it prints here.
+    { "binding": "HYPERDRIVE", "id": "REPLACE_WITH_HYPERDRIVE_ID" }
+  ],
+  "triggers": {
+    // Must match CRON_JOBS in cloudflare/worker.ts (were netlify/functions/*.mjs).
+    "crons": ["* * * * *", "0 * * * *", "0 8 * * 1", "*/4 * * * *"]
+  },
+  "limits": {
+    // AI course building runs long server-side steps (see lib/aiBuildJobs.ts). Needs the Workers Paid plan.
+    "cpu_ms": 300000
+  },
+  "observability": { "enabled": true }
+}

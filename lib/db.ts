@@ -1,13 +1,15 @@
-import { Pool } from "pg";
+import { Client, Pool, type QueryResult } from "pg";
 import { createHash } from "node:crypto";
 import { getConnectionString as getNetlifyConnectionString } from "@netlify/database";
+import { cloudflareEnv } from "./cloudflare";
 
-// Netlify has no persistent disk, so the database lives in Postgres —
-// specifically Netlify Database (a managed Postgres, powered by Neon) when
-// deployed there. Locally (or on any other Postgres host) set DATABASE_URL
-// instead; that always takes priority so local dev never depends on being
-// logged into Netlify.
+// The database is Postgres. Where the connection string comes from depends on the host:
+// - Cloudflare Workers: the HYPERDRIVE binding (Cloudflare's connection pooler in front of Postgres).
+// - Anywhere, if set: DATABASE_URL (local development, or any other Postgres host).
+// - Netlify: Netlify Database (a managed Postgres, powered by Neon).
 function resolveConnectionString(): string {
+  const hyperdrive = cloudflareEnv()?.HYPERDRIVE;
+  if (hyperdrive) return hyperdrive.connectionString;
   if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
   try {
     // Throws outside a Netlify context (e.g. local dev without `netlify dev`
@@ -16,8 +18,8 @@ function resolveConnectionString(): string {
   } catch {
     throw new Error(
       "No database connection string found. Set DATABASE_URL for local development " +
-        "(e.g. postgres://user:pass@localhost:5432/skillsacademy_dev), or deploy on Netlify " +
-        "with Netlify Database provisioned."
+        "(e.g. postgres://user:pass@localhost:5432/skillsacademy_dev), or deploy with a " +
+        "Hyperdrive binding (Cloudflare) or Netlify Database (Netlify)."
     );
   }
 }
@@ -30,10 +32,50 @@ function createPool(): Pool {
   return new Pool({ connectionString: resolveConnectionString(), max: 5, idleTimeoutMillis: 10_000, connectionTimeoutMillis: 15_000 });
 }
 
-export const pool: Pool = globalThis.__skillsacademy_pool__ ?? createPool();
-if (process.env.NODE_ENV !== "production") {
-  globalThis.__skillsacademy_pool__ = pool;
+// Node hosts (Netlify, `next dev`) keep one long-lived pool per instance.
+function nodePool(): Pool {
+  if (!globalThis.__skillsacademy_pool__) globalThis.__skillsacademy_pool__ = createPool();
+  return globalThis.__skillsacademy_pool__;
 }
+
+type PooledClient = { query: Client["query"]; release: () => void };
+
+// Cloudflare Workers don't allow one request to use a socket opened by another request, so a
+// shared pool breaks there. Instead each query (or transaction) opens its own connection to
+// Hyperdrive, which is cheap: Hyperdrive keeps the real connections to Postgres warm.
+async function workerClient(): Promise<PooledClient> {
+  const client = new Client({ connectionString: resolveConnectionString(), connectionTimeoutMillis: 15_000 });
+  await client.connect();
+  return {
+    query: client.query.bind(client) as Client["query"],
+    release: () => {
+      client.end().catch(() => {});
+    },
+  };
+}
+
+// The small part of the pg Pool API this file uses, routed to whichever of the two set-ups fits the host.
+export const pool = {
+  async query(sql: string, params: unknown[] = []): Promise<QueryResult> {
+    if (!cloudflareEnv()) return nodePool().query(sql, params);
+    const client = await workerClient();
+    try {
+      return await client.query(sql, params);
+    } finally {
+      client.release();
+    }
+  },
+  async connect(): Promise<PooledClient> {
+    if (!cloudflareEnv()) return nodePool().connect();
+    return workerClient();
+  },
+  /** Closes the long-lived pool (test scripts call this before exiting). Nothing to close on Cloudflare. */
+  async end(): Promise<void> {
+    const p = globalThis.__skillsacademy_pool__;
+    globalThis.__skillsacademy_pool__ = undefined;
+    if (p) await p.end();
+  },
+};
 
 /** Run a query and return all rows as plain objects. */
 export async function queryAll<T>(sql: string, params: unknown[] = []): Promise<T[]> {
@@ -1515,6 +1557,9 @@ async function runSchema(): Promise<void> {
 
 /** Ensures the schema exists. Safe to call repeatedly — every statement is idempotent. */
 export function ensureSchema(): Promise<void> {
+  // On Cloudflare, a promise started by one request can't be awaited safely by another, so each
+  // request checks for itself (one tiny query once the schema is current, see schemaIsCurrent).
+  if (cloudflareEnv()) return schemaChecked();
   if (!schemaReady) {
     schemaReady = runSchema().catch((err) => {
       schemaReady = undefined; // try again on the next call instead of failing for good
@@ -1522,6 +1567,15 @@ export function ensureSchema(): Promise<void> {
     });
   }
   return schemaReady;
+}
+
+// Per-Worker-isolate memo of "the schema is already current": a plain boolean, so it is safe to share
+// between requests, unlike a promise.
+let schemaKnownCurrent = false;
+async function schemaChecked(): Promise<void> {
+  if (schemaKnownCurrent) return;
+  await runSchema();
+  schemaKnownCurrent = true;
 }
 
 export function newId(): string {

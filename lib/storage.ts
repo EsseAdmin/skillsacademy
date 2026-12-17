@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getStore, type Store } from "@netlify/blobs";
+import { cloudflareEnv } from "./cloudflare";
 
+// On Cloudflare Workers, uploaded files live in the R2 bucket bound as UPLOADS (same keys as before,
+// so a straight copy of the Netlify Blobs store moves everything across: see
+// scripts/migrate-blobs-to-r2.mjs).
+//
 // Netlify has no persistent disk, so uploaded module files (Word/PDF/PPT/
 // etc.) live in Netlify Blobs when deployed there. `getStore()` throws
 // synchronously if it can't find a Netlify Blobs context (no site linked,
@@ -30,6 +35,11 @@ function localFilePath(key: string): string {
 }
 
 export async function saveFile(key: string, contents: Buffer): Promise<void> {
+  const r2 = cloudflareEnv()?.UPLOADS;
+  if (r2) {
+    await r2.put(key, new Uint8Array(contents));
+    return;
+  }
   const store = tryGetStore();
   if (store) {
     // @netlify/blobs accepts string | ArrayBuffer | Blob — not a Node
@@ -48,6 +58,11 @@ export async function saveFile(key: string, contents: Buffer): Promise<void> {
 }
 
 export async function readFile(key: string): Promise<Buffer | null> {
+  const r2 = cloudflareEnv()?.UPLOADS;
+  if (r2) {
+    const obj = await r2.get(key);
+    return obj ? Buffer.from(await obj.arrayBuffer()) : null;
+  }
   const store = tryGetStore();
   if (store) {
     const data = await store.get(key, { type: "arrayBuffer" });
@@ -59,6 +74,11 @@ export async function readFile(key: string): Promise<Buffer | null> {
 }
 
 export async function deleteFile(key: string): Promise<void> {
+  const r2 = cloudflareEnv()?.UPLOADS;
+  if (r2) {
+    await r2.delete(key);
+    return;
+  }
   const store = tryGetStore();
   if (store) {
     await store.delete(key);

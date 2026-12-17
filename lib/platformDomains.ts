@@ -18,6 +18,8 @@ export function isPlatformHost(hostname: string): boolean {
   // Netlify's own default domain for this site (<site-name>.netlify.app)
   // and any deploy-preview/branch subdomain of netlify.app.
   if (host.endsWith(".netlify.app")) return true;
+  // The Cloudflare Worker's own default domain (<worker>.<account>.workers.dev) and its preview URLs.
+  if (host.endsWith(".workers.dev")) return true;
   return false;
 }
 

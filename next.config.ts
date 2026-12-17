@@ -22,6 +22,10 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "25mb",
     },
   },
+  // The usual ways a bookmark or a hand-typed URL asks for the landing page (were netlify.toml redirects).
+  async redirects() {
+    return ["/home", "/index", "/index.html"].map((source) => ({ source, destination: "/", permanent: true }));
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
