@@ -23,7 +23,9 @@
   ],
   "triggers": {
     // Must match CRON_JOBS in cloudflare/worker.ts (were netlify/functions/*.mjs).
-    "crons": ["* * * * *", "0 * * * *", "0 8 * * 1", "*/4 * * * *"]
+    // Empty while Netlify is still live so jobs and emails don't run twice.
+    // At go-live restore: ["* * * * *", "0 * * * *", "0 8 * * 1", "*/4 * * * *"]
+    "crons": []
   },
   "limits": {
     // AI course building runs long server-side steps (see lib/aiBuildJobs.ts). Needs the Workers Paid plan.
