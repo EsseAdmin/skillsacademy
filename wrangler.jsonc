@@ -19,7 +19,8 @@
   ],
   "hyperdrive": [
     // Hyperdrive config "skillsacademy-db": connection pooler in front of the Neon Postgres database.
-    { "binding": "HYPERDRIVE", "id": "578c23a9b3b342f69a9225bdce4dcb89" }
+    // localConnectionString is only for local dev / the deploy step's platform proxy (no real database).
+    { "binding": "HYPERDRIVE", "id": "578c23a9b3b342f69a9225bdce4dcb89", "localConnectionString": "postgres://local:local@localhost:5432/local" }
   ],
   "triggers": {
     // Must match CRON_JOBS in cloudflare/worker.ts (were netlify/functions/*.mjs).
