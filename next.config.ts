@@ -20,6 +20,8 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: {
       bodySizeLimit: "25mb",
+      // A page opened on www.skillacademies.ai (before it redirects) may post its forms to the main domain.
+      allowedOrigins: ["skillacademies.ai", "www.skillacademies.ai"],
     },
   },
   // The usual ways a bookmark or a hand-typed URL asks for the landing page (were netlify.toml redirects).
