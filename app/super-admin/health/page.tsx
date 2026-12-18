@@ -10,7 +10,7 @@ import { TestEmailForm, TestCheckoutForm } from "@/components/HealthTools";
 import { saHref, secretPathState, superAdminBase } from "@/lib/superAdminPath";
 import { twoFactorState, codeRecipient } from "@/lib/superAdminTwoFactor";
 import { usingFallbackSecret } from "@/lib/secret";
-import { CANCELLATION_NOTICE_EMAIL } from "@/lib/cancellationEmail";
+import { TEST_EMAIL_TO } from "@/lib/testEmail";
 import { termsCompany, TERMS_VERSION } from "@/lib/terms";
 
 const THEME = { ["--brand-primary" as never]: "#0B1F3B", ["--brand-secondary" as never]: "#12294d", ["--brand-accent" as never]: "#FBCB07" };
@@ -126,7 +126,7 @@ export default async function SystemCheckPage() {
           )}
         </Row>
         <div className="mt-4">
-          <TestEmailForm to={CANCELLATION_NOTICE_EMAIL} />
+          <TestEmailForm to={TEST_EMAIL_TO} />
         </div>
       </div>
 

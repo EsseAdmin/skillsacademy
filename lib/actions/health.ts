@@ -7,18 +7,17 @@ import { getStripeClient, ensureStripePrice, priceBelowStripeMinimum, stripeErro
 import { logIntegrationEvent } from "@/lib/integrationLog";
 import { currentOrigin } from "@/lib/requestOrigin";
 import { saHref } from "@/lib/superAdminPath";
-import { CANCELLATION_NOTICE_EMAIL } from "@/lib/cancellationEmail";
+import { TEST_EMAIL_TO } from "@/lib/testEmail";
 
 export type HealthActionState = { ok?: boolean; message?: string; url?: string } | undefined;
 
-// Sends one real email to the platform's own notice address (academyadmin@essesystems.co.uk, the same inbox that gets
-// cancellation notices; never to an address typed into a form, so this can't be used as an open relay) and
+// Sends one real email to the platform's own test address (TEST_EMAIL_TO in lib/testEmail.ts; never to an address typed into a form, so this can't be used as an open relay) and
 // reports exactly what the email provider answered. The seeded super admin address is a demo address with no inbox.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- useActionState always calls with (prevState, formData); this action needs neither.
 export async function sendTestEmail(_prev: HealthActionState, _formData: FormData): Promise<HealthActionState> {
   await requireSuperAdminSession();
   const when = new Date().toISOString();
-  const to = CANCELLATION_NOTICE_EMAIL;
+  const to = TEST_EMAIL_TO;
   const result = await sendEmail({
     to,
     subject: "SkillsAcademy.ai test email",
